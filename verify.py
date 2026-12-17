@@ -33,6 +33,18 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == '/fragments':
+            for byte in b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n02;x\r\nbc\r\n0\r\nX: 1\r\n\r\n':
+                self.wfile.write(bytes([byte]))
+                time.sleep(0.002)
+            return
+        if self.path == '/truncated':
+            self.wfile.write(b'HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nab')
+            self.close_connection = True
+            return
+        if self.path == '/overflow':
+            self.wfile.write(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n' + b'1\r\nx\r\n' * 257 + b'0\r\n\r\n')
+            return
         if self.path == '/chunk':
             self.wfile.write(b'HTTP/1.1 200 OK\r\ntRansFer-EnCoding: chunked\r\n\r\n2\r\na')
             time.sleep(0.02)
@@ -107,6 +119,8 @@ def verify(child, server):
     request('/')
     request('/chunk')
     assert rpc('text') == 'abc'
+    request('/fragments')
+    assert rpc('text') == 'abc'
     request('/', 201, 'POST', 'hello \u4e16\u754c')
     assert rpc('text') == 'hello \u4e16\u754c'
     request('/', 200, 'HEAD')
@@ -117,6 +131,8 @@ def verify(child, server):
     request('/eof')
     assert rpc('text') == 'end'
     request('/bad', -1)
+    request('/truncated', -1)
+    request('/overflow', -1)
     request('/wait', -2, budget=60)
     server.waiting.clear()
     assert rpc('start', 'GET', url + '/wait', '', 2000)
