@@ -1,0 +1,87 @@
+import "@http" { Client }
+
+actor Main {
+  state client: pid<Client>? = null
+  state status_code = -1
+  state result = b""
+  state finished = 0
+  state clients: map<int, pid<Client>> = #{}
+
+  on burst(url: str) -> bool {
+    if clients.len() != 0 && finished != 16 { return false }
+    finished = 0
+    for index in 0..16 {
+      if !clients.contains(index) { clients = clients.set(index, spawn Client()) }
+      let worker = clients.get(index) ?? fail("missing client")
+      worker.ask(submit("GET", url, b"", 3s), timeout: 1s, then: launched(index));
+    }
+    true
+  }
+
+  on reply launched(id: req, index: int, res: Reply<bool>) {
+    match res {
+      Reply::Ok(true) => self.tell(poll_one(index)),
+      _ => { finished = -100 }
+    }
+  }
+
+  on poll_one(index: int) {
+    let worker = clients.get(index) ?? fail("missing client")
+    worker.ask(status, timeout: 1s, then: counted(index));
+  }
+
+  on reply counted(id: req, index: int, res: Reply<int>) {
+    match res {
+      Reply::Ok(0) => self.send_after(5ms, poll_one(index)),
+      Reply::Ok(200) => { finished += 1 }
+      _ => { finished = -100 }
+    }
+  }
+
+  on completed -> int => finished
+
+  on start(method: str, url: str, body: str, budget: int) -> bool {
+    if status_code == 0 { return false }
+    if client == null { client = spawn Client() }
+    let worker = client ?? fail("no client")
+    status_code = 0
+    result = b""
+    worker.ask(submit(method, url, body.bytes(), budget), timeout: 1s, then: submitted);
+    true
+  }
+
+  on reply submitted(id: req, res: Reply<bool>) {
+    match res {
+      Reply::Ok(true) => self.tell(refresh),
+      _ => { status_code = -1 }
+    }
+  }
+
+  on refresh {
+    if let worker = client { worker.ask(status, timeout: 1s, then: polled); }
+  }
+
+  on reply polled(id: req, res: Reply<int>) {
+    let worker = client else { return }
+    match res {
+      Reply::Ok(0) => self.send_after(2ms, refresh),
+      Reply::Ok(code) => {
+        if code > 0 { worker.ask(body, timeout: 1s, then: received(code)); } else { status_code = code }
+      }
+      _ => { status_code = -1 }
+    }
+  }
+
+  on reply received(id: req, code: int, res: Reply<bytes>) {
+    match res {
+      Reply::Ok(data) => { result = data; status_code = code }
+      _ => { status_code = -1 }
+    }
+  }
+
+  on cancel { if let worker = client { worker.tell(cancel) } }
+  on status -> int => status_code
+  on size -> int => result.len()
+  on byte(index: int) -> int => result.at(index)
+  on text -> str => result.to_str()
+}

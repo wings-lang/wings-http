@@ -1,0 +1,46 @@
+pub import "./protocol" { request, read_more, close, Response, receive }
+
+pub actor Client {
+  state pending: req? = null
+  state deadline = 0
+  state head = false
+  state result = Response(-1, b"", false)
+
+  on submit(method: str, url: str, body: bytes, budget: int) -> bool {
+    if pending != null || budget <= 0 || budget > 86400000 { return false }
+    let packet = request(0, method, url, body, result.reusable)
+    if packet.len() == 0 { return false }
+    head = method == "HEAD"
+    deadline = hostcall("clock.now_ms", b"", 1s).i64_at(0) + budget
+    result = Response(0, b"", false)
+    pending = hostcall_async("io.tcp", packet, budget, then: received)
+    true
+  }
+
+  on reply received(id: req, res: Reply<bytes>) {
+    let current = pending else { return }
+    if id != current { return }
+    pending = null
+    result = match res {
+      Reply::Ok(fragment) => receive(result.body, fragment, head),
+      Reply::Timeout => Response(-2, b"", false),
+      Reply::Cancelled => Response(-3, b"", false),
+      _ => Response(-1, b"", false),
+    }
+    if result.status == 0 {
+      let remaining = deadline - hostcall("clock.now_ms", b"", 1s).i64_at(0)
+      if remaining <= 0 || remaining > 86400000 {
+        result = Response(-2, b"", false)
+      } else {
+        pending = hostcall_async("io.tcp", read_more(0), remaining, then: received)
+      }
+    }
+  }
+
+  on cancel {
+    if let current = pending { current.cancel() }
+  }
+
+  on status -> int => result.status
+  on body -> bytes => if result.status > 0 { result.body } else { b"" }
+}
