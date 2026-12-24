@@ -4,5 +4,6 @@
   "wings": "0.0.6",
   "entry": "main.wings",
   "start": "Main",
-  "dependencies": { "http": { "path": "../.." } }
+  "dependencies": { "http": { "path": "../.." } },
+  "rpc": ["burst", "completed", "start", "cancel", "status", "size", "byte", "text"]
 }

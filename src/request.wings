@@ -36,17 +36,17 @@ pub fn request(lane: int, method: str, url: str, body: bytes, reuse: bool) -> by
     _ => false,
   }
   let raw = url.bytes()
-  if !allowed || raw.len() < 8 || raw.len() > 2048 || url.len() < 7 || url.slice(0, 7) != "http://" { return b"" }
+  if !allowed || raw.len() < 8 || raw.len() > 2048 || url.len() < 7 || url[0..7] != "http://" { return b"" }
   var split = raw.len()
   for index in 7..raw.len() {
     let digit = raw.at(index)
     if digit <= 32 || digit >= 127 || digit == 35 || digit == 92 { return b"" }
     if split == raw.len() && (digit == 47 || digit == 63) { split = index }
   }
-  let authority = raw.slice(7, split - 7)
+  let authority = raw[7..split]
   let address = endpoint(authority)
   if address.len() == 0 { return b"" }
-  let suffix = raw.slice(split, raw.len() - split)
+  let suffix = raw[split..]
   let path = if suffix.len() == 0 || suffix.at(0) == 63 { b"/" + suffix } else { suffix }
   let mode = if reuse { 2 } else { 1 }
   let prefix = bytes::fill(10, 0).set(0, lane).set(1, mode).set_i64(2, address.len())

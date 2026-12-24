@@ -88,12 +88,12 @@ fn chunks(previous: Decoder, raw: bytes, start: int, eof: bool) -> Response {
     let next = cursor + size
     if raw.len() < next + 2 { break }
     if raw.at(next) != 13 || raw.at(next + 1) != 10 { return invalid() }
-    body = body + raw.slice(cursor, size)
+    body = body + raw[cursor..cursor + size]
     cursor = next + 2
     count += 1
     size = -1
   }
-  let tail = raw.slice(cursor, raw.len() - cursor)
+  let tail = raw[cursor..]
   let resume = if size <= 0 && tail.len() > 0 { tail.len() - 1 } else { 0 }
   partial(Decoder { tail: tail, scan: resume, chunk: Chunks(body, count, size, limit), ..previous }, eof)
 }
@@ -151,7 +151,7 @@ fn headers(raw: bytes, head: bool) -> Response {
   }
   let current = Decoder(b"", 0, raw.len(), status, keep, if chunked { -2 } else { length }, Chunks(b"", 0, -1, 0))
   if chunked { return chunks(current, raw, cursor, false) }
-  fixed(current, raw.slice(cursor, available), false)
+  fixed(current, raw[cursor..cursor + available], false)
 }
 
 pub fn receive(previous: Decoder, fragment: bytes, head: bool) -> Response {

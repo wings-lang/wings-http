@@ -6,14 +6,14 @@ pub actor Client {
   state head = false
   state result = Response(-1, b"", false, decoder())
 
-  on submit(method: str, url: str, body: bytes, budget: int) -> bool {
+  pub on submit(method: str, url: str, body: bytes, budget: int) -> bool {
     if pending != null || budget <= 0 || budget > 86400000 { return false }
     let packet = request(0, method, url, body, result.reusable)
     if packet.len() == 0 { return false }
     head = method == "HEAD"
     deadline = hostcall("clock.now_ms", b"", 1s).i64_at(0) + budget
     result = Response(0, b"", false, decoder())
-    pending = hostcall_async("io.tcp", packet, budget, then: received)
+    pending = hostcall_async("io.tcp", packet, duration::from_ms(budget), then: received)
     true
   }
 
@@ -32,15 +32,15 @@ pub actor Client {
       if remaining <= 0 || remaining > 86400000 {
         result = Response(-2, b"", false, decoder())
       } else {
-        pending = hostcall_async("io.tcp", read_more(0), remaining, then: received)
+        pending = hostcall_async("io.tcp", read_more(0), duration::from_ms(remaining), then: received)
       }
     }
   }
 
-  on cancel {
+  pub on cancel {
     if let current = pending { current.cancel() }
   }
 
-  on status -> int => result.status
-  on body -> bytes => if result.status > 0 { result.body } else { b"" }
+  pub on status -> int => result.status
+  pub on body -> bytes => if result.status > 0 { result.body } else { b"" }
 }
