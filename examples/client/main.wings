@@ -7,13 +7,13 @@ actor Main {
   state finished = 0
   state clients: map<int, pid<Client>> = #{}
 
-  on burst(url: str) -> bool {
+  pub on burst(url: str) -> bool {
     if clients.len() != 0 && finished != 16 { return false }
     finished = 0
     for index in 0..16 {
       if !clients.contains(index) { clients = clients.set(index, spawn Client()) }
       let worker = clients.get(index) ?? fail("missing client")
-      worker.ask(submit("GET", url, b"", 3s), timeout: 1s, then: launched(index));
+      worker.ask(submit("GET", url, b"", 3000), timeout: 1s, then: launched(index));
     }
     true
   }
@@ -38,9 +38,9 @@ actor Main {
     }
   }
 
-  on completed -> int => finished
+  pub on completed -> int => finished
 
-  on start(method: str, url: str, body: str, budget: int) -> bool {
+  pub on start(method: str, url: str, body: str, budget: int) -> bool {
     if status_code == 0 { return false }
     if client == null { client = spawn Client() }
     let worker = client ?? fail("no client")
@@ -79,9 +79,9 @@ actor Main {
     }
   }
 
-  on cancel { if let worker = client { worker.tell(cancel) } }
-  on status -> int => status_code
-  on size -> int => result.len()
-  on byte(index: int) -> int => result.at(index)
-  on text -> str => result.to_str()
+  pub on cancel { if let worker = client { worker.tell(cancel) } }
+  pub on status -> int => status_code
+  pub on size -> int => result.len()
+  pub on byte(index: int) -> int => result.at(index)
+  pub on text -> str => result.to_str()
 }
