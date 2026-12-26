@@ -4,6 +4,5 @@
   "kind": "lib",
   "wings": "0.0.6",
   "entry": "src/lib.wings",
-  "exports": { "protocol": "src/protocol.wings" },
-  "requires": ["io.tcp", "clock.now_ms"]
+  "exports": { "protocol": "src/protocol.wings" }
 }

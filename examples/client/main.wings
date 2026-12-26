@@ -32,7 +32,7 @@ actor Main {
 
   on reply counted(id: req, index: int, res: Reply<int>) {
     match res {
-      Reply::Ok(0) => self.send_after(5ms, poll_one(index)),
+      Reply::Ok(0) => { let _ = self.send_after(5ms, poll_one(index)) }
       Reply::Ok(200) => { finished += 1 }
       _ => { finished = -100 }
     }
@@ -64,7 +64,7 @@ actor Main {
   on reply polled(id: req, res: Reply<int>) {
     let worker = client else { return }
     match res {
-      Reply::Ok(0) => self.send_after(2ms, refresh),
+      Reply::Ok(0) => { let _ = self.send_after(2ms, refresh) }
       Reply::Ok(code) => {
         if code > 0 { worker.ask(body, timeout: 1s, then: received(code)); } else { status_code = code }
       }
